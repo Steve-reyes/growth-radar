@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Growth Radar</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body { font-family: 'Inter', sans-serif; }
+.lead-card { transition: all 0.15s; }
+.lead-card:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+.badge { @apply px-2 py-0.5 rounded-full text-xs font-medium; }
+.nav-item { transition: all 0.15s; }
+.nav-item:hover { background: rgba(255,255,255,0.08); }
+.nav-item.active { background: rgba(255,255,255,0.15); border-left: 3px solid #3b82f6; }
+.page { display: none; }
+.page.active { display: block; }
+</style>
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen flex">
+  <!-- Sidebar -->
+  <div class="w-56 bg-gray-900 text-white flex flex-col shrink-0">
+    <div class="p-4 border-b border-gray-700">
+      <h1 class="text-lg font-bold">📡 Growth Radar</h1>
+      <p class="text-xs text-gray-400 mt-1">HVAC Lead Intelligence</p>
+    </div>
+    <nav class="flex-1 py-2">
+      <div class="nav-item flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer active" data-page="overview" onclick="switchPage('overview')">
+        <span>📊</span><span>Overview</span>
+      </div>
+      <div class="nav-item flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer" data-page="leads" onclick="switchPage('leads')">
+        <span>🏢</span><span>Leads</span>
+        <span id="nav-lead-count" class="ml-auto text-xs bg-gray-700 px-1.5 py-0.5 rounded-full"></span>
+      </div>
+      <div class="nav-item flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer" data-page="permits" onclick="switchPage('permits')">
+        <span>🏗️</span><span>Permits</span>
+        <span id="nav-permit-count" class="ml-auto text-xs bg-gray-700 px-1.5 py-0.5 rounded-full"></span>
+      </div>
+      <div class="nav-item flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer" data-page="brief" onclick="switchPage('brief')">
+        <span>📋</span><span>Daily Brief</span>
+      </div>
+      <div class="nav-item flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer" data-page="enrich" onclick="switchPage('enrich')">
+        <span>📞</span><span>Enrichment</span>
+        <span id="nav-enrich-count" class="ml-auto text-xs bg-yellow-600 px-1.5 py-0.5 rounded-full"></span>
+      </div>
+      <div class="nav-item flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer" data-page="scans" onclick="switchPage('scans')">
+        <span>🔍</span><span>Scan History</span>
+      </div>
+    </nav>
+    <div class="p-3 border-t border-gray-700 text-xs text-gray-500">
+      <div id="last-updated-side">—</div>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top bar -->
+    <div class="bg-white border-b px-6 py-3 flex items-center justify-between shrink-0">
+      <h2 id="page-title" class="font-semibold text-lg">📊 Overview</h2>
+      <div class="flex gap-2">
+        <button onclick="triggerScan()" id="btn-scan" class="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700">🔄 Scan Now</button>
+        <button onclick="generateOutreach()" id="btn-outreach" class="px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700">✍️ Batch Outreach</button>
+        <a href="/api/leads/export" class="px-3 py-1.5 bg-purple-600 text-white rounded-lg text-xs font-medium hover:bg-purple-700">📥 CSV</a>
+      </div>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-6">
+      <!-- ===== PAGE: Overview ===== -->
+      <div id="page-overview" class="page active">
+        <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 mb-6">
+          <div class="bg-white rounded-xl p-4 shadow-sm border"><div class="text-2xl font-bold" id="stat-total">—</div><div class="text-xs text-gray-500 mt-1">Total Leads</div></div>
+          <div class="bg-white rounded-xl p-4 shadow-sm border"><div class="text-2xl font-bold text-orange-600" id="stat-high">—</div><div class="text-xs text-gray-500 mt-1">🔥 High Load</div></div>
+          <div class="bg-white rounded-xl p-4 shadow-sm border"><div class="text-2xl font-bold text-red-600" id="stat-hot">—</div><div class="text-xs text-gray-500 mt-1">🔥 Hot (70+)</div></div>
+          <div class="bg-white rounded-xl p-4 shadow-sm border"><div class="text-2xl font-bold text-green-600" id="stat-new">—</div><div class="text-xs text-gray-500 mt-1">🆕 This Week</div></div>
+          <div class="bg-white rounded-xl p-4 shadow-sm border cursor-pointer hover:bg-gray-50" onclick="switchPage('permits')"><div class="text-2xl font-bold" id="stat-permits">—</div><div class="text-xs text-gray-500 mt-1">🏗️ Permits</div></div>
+          <div class="bg-white rounded-xl p-4 shadow-sm border"><div class="text-2xl font-bold text-blue-600" id="stat-recent">—</div><div class="text-xs text-gray-500 mt-1">📅 30d Permits</div></div>
+          <div class="bg-white rounded-xl p-4 shadow-sm border cursor-pointer hover:bg-gray-50" onclick="switchPage('scans')"><div class="text-2xl font-bold text-gray-600" id="stat-scans">—</div><div class="text-xs text-gray-500 mt-1">🔍 Scans</div></div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Hot Leads -->
+          <div class="bg-white rounded-xl shadow-sm border p-4">
+            <h3 class="font-semibold text-sm mb-3">🔥 Top Hot Leads</h3>
+            <div id="ov-hot-leads" class="space-y-2">
+              <div class="text-xs text-gray-400">Loading...</div>
+            </div>
+          </div>
+          <!-- Recent Permits -->
+          <div class="bg-white rounded-xl shadow-sm border p-4">
+            <h3 class="font-semibold text-sm mb-3">🏗️ Recent Permits</h3>
+            <div id="ov-recent-permits" class="space-y-2">
+              <div class="text-xs text-gray-400">Loading...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Source breakdown -->
+        <div class="bg-white rounded-xl shadow-sm border p-4 mt-4">
+          <h3 class="font-semibold text-sm mb-3">📊 Lead Sources</h3>
+          <div id="ov-sources" class="flex gap-4 text-sm"></div>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: Leads ===== -->
+      <div id="page-leads" class="page">
+        <div class="flex flex-wrap gap-3 mb-4 items-center">
+          <select id="filter-load" onchange="loadLeads()" class="border rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="">All HVAC Load</option>
+            <option value="high">🔥 High</option>
+            <option value="medium">⚡ Medium</option>
+            <option value="low">❄️ Low</option>
+          </select>
+          <select id="filter-score" onchange="loadLeads()" class="border rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="">All Scores</option>
+            <option value="70">🔥 Hot (70+)</option>
+            <option value="40">⚡ Warm (40+)</option>
+            <option value="0">❄️ Cold</option>
+          </select>
+          <select id="filter-source" onchange="loadLeads()" class="border rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="">All Sources</option>
+            <option value="business_licence">📋 Licence</option>
+            <option value="building_permit">🏗️ Permit</option>
+            <option value="ised_federal">🇨🇦 ISED Corp</option>
+          </select>
+          <input id="filter-search" oninput="loadLeads()" placeholder="🔍 Search name..." class="border rounded-lg px-3 py-2 text-sm bg-white flex-1 min-w-[150px]">
+          <span class="text-sm text-gray-400" id="lead-count"></span>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 border-b">
+                <tr>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Business</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase hide-mobile">Type</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Location</th>
+                  <th class="text-center px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Load</th>
+                  <th class="text-center px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Score</th>
+                  <th class="text-center px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Source</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Outreach</th>
+                </tr>
+              </thead>
+              <tbody id="leads-tbody">
+                <tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: Permits ===== -->
+      <div id="page-permits" class="page">
+        <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 border-b">
+                <tr>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Address</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Work Type</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Property Use</th>
+                  <th class="text-right px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Value</th>
+                  <th class="text-center px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">HVAC Load</th>
+                  <th class="text-center px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Score</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Area</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Issued</th>
+                </tr>
+              </thead>
+              <tbody id="permits-tbody">
+                <tr><td colspan="8" class="px-4 py-8 text-center text-gray-400">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: Brief ===== -->
+      <div id="page-brief" class="page">
+        <div id="brief-body" class="text-sm text-gray-400">Loading brief...</div>
+      </div>
+
+      <!-- ===== PAGE: Enrichment ===== -->
+      <div id="page-enrich" class="page">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="font-semibold text-sm">📞 Contact Enrichment</h3>
+            <p class="text-xs text-gray-400">Find phone/email/website for leads via Google search</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="runEnrichment()" id="btn-enrich" class="px-4 py-2 bg-yellow-600 text-white rounded-lg text-sm font-medium hover:bg-yellow-700">📞 Run Enrichment</button>
+          </div>
+        </div>
+        <div id="enrich-status" class="mb-4"></div>
+
+        <!-- Pending -->
+        <h4 class="text-sm font-semibold mb-2">⏳ Needs Enrichment <span id="enrich-pending-count" class="text-gray-400 font-normal"></span></h4>
+        <div class="bg-white rounded-xl shadow-sm border overflow-hidden mb-6">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 border-b">
+                <tr>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Business</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Type</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Score</th>
+                  <th class="text-center px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Action</th>
+                </tr>
+              </thead>
+              <tbody id="enrich-pending-tbody">
+                <tr><td colspan="4" class="px-4 py-8 text-center text-gray-400">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Results -->
+        <h4 class="text-sm font-semibold mb-2">✅ Enriched Results <span id="enrich-done-count" class="text-green-600 font-normal"></span></h4>
+        <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 border-b">
+                <tr>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('business_name')">Business <span id="srt-business_name" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('source')">Source <span id="srt-source" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('type_of_work')">Work / Type <span id="srt-type_of_work" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('area')">Area <span id="srt-area" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('issued')">Issued <span id="srt-issued" class="text-gray-400">⬍</span></th>
+                  <th class="text-right px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('value')">Value <span id="srt-value" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('score')">Score <span id="srt-score" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('phone')">📞 Phone <span id="srt-phone" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('email')">✉️ Email <span id="srt-email" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('website')">🌐 Web <span id="srt-website" class="text-gray-400">⬍</span></th>
+                </tr>
+              </thead>
+              <tbody id="enrich-results-tbody">
+                <tr><td colspan="10" class="px-4 py-8 text-center text-gray-400">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== PAGE: Scans ===== -->
+      <div id="page-scans" class="page">
+        <div id="scans-body" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div id="detail-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50">
+    <div class="bg-white rounded-xl max-w-xl w-full mx-4 max-h-[80vh] overflow-y-auto">
+      <div class="p-6">
+        <div class="flex justify-between items-center mb-4">
+          <h3 class="text-lg font-semibold" id="modal-title">Detail</h3>
+          <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+        </div>
+        <pre id="modal-body" class="bg-gray-50 p-4 rounded-lg text-sm whitespace-pre-wrap font-sans"></pre>
+        <div class="mt-4 flex justify-end gap-2">
+          <button id="modal-copy-btn" onclick="copyModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hidden">📋 Copy</button>
+          <button id="modal-gen-btn" onclick="genModal()" class="px-4 py-2 bg-green-600 text-white rounded-lg text-sm hidden">✍️ Generate Outreach</button>
+          <button onclick="closeModal()" class="px-4 py-2 border rounded-lg text-sm">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let _modalLeadId = null;
+let _modalDraft = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(`${API}${path}`, {
+    headers: { 'Content-Type': 'application/json', ...opts.headers },
+    ...opts
+  });
+  return res.json();
+}
+
+function esc(s) { return s ? String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) : ''; }
+function scoreLabel(s) { return s >= 70 ? '🔥 Hot' : s >= 40 ? '⚡ Warm' : '❄️ Cold'; }
+
+function loadBadge(load) {
+  const m = { high: 'bg-red-100 text-red-700', medium: 'bg-yellow-100 text-yellow-700', low: 'bg-blue-100 text-blue-700', unknown: 'bg-gray-100 text-gray-500' };
+  return `<span class="badge ${m[load] || m.unknown}">${load || 'unknown'}</span>`;
+}
+
+function sourceBadge(s) {
+  const m = { business_licence: '📋', building_permit: '🏗️', ised_federal: '🇨🇦' };
+  return `<span class="text-xs">${m[s] || '📄'}</span>`;
+}
+
+// ===== Navigation =====
+function switchPage(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById(`page-${page}`).classList.add('active');
+  document.querySelector(`.nav-item[data-page="${page}"]`).classList.add('active');
+
+  const titles = { overview: '📊 Overview', leads: '🏢 Leads', permits: '🏗️ Permits', brief: '📋 Daily Brief', enrich: '📞 Enrichment', scans: '🔍 Scan History' };
+  document.getElementById('page-title').textContent = titles[page] || page;
+
+  if (page === 'brief') loadBrief();
+  if (page === 'scans') loadScans();
+  if (page === 'permits') loadPermits();
+  if (page === 'enrich') loadEnrich();
+}
+
+// ===== Overview =====
+async function loadStats() {
+  const s = await api('/api/stats');
+  document.getElementById('stat-total').textContent = s.totalLeads || 0;
+  document.getElementById('stat-high').textContent = s.highLoadLeads || 0;
+  document.getElementById('stat-hot').textContent = s.hotLeads || 0;
+  document.getElementById('stat-new').textContent = s.newThisWeek || 0;
+  document.getElementById('stat-permits').textContent = s.totalPermits || 0;
+  document.getElementById('stat-recent').textContent = s.recentPermits || 0;
+  document.getElementById('stat-scans').textContent = s.lastScan ? `${s.lastScan.items_found || 0}` : 0;
+  document.getElementById('last-updated-side').textContent = `Last: ${s.lastScan?.finished_at ? new Date(s.lastScan.finished_at).toLocaleString() : 'never'}`;
+  document.getElementById('nav-lead-count').textContent = s.totalLeads;
+  document.getElementById('nav-permit-count').textContent = s.totalPermits;
+  try {
+    const e = await api('/api/enrich/needs?limit=1');
+    const badge = document.getElementById('nav-enrich-count');
+    if (e.total > 0) { badge.textContent = e.total; badge.classList.remove('hidden'); } else { badge.classList.add('hidden'); }
+  } catch(_){}
+
+  // Load overview widgets
+  loadOverviewHot();
+  loadOverviewPermits();
+  loadOverviewSources();
+}
+
+async function loadOverviewHot() {
+  const d = await api('/api/leads?score_min=70&limit=5');
+  const c = document.getElementById('ov-hot-leads');
+  if (!d.leads?.length) { c.innerHTML = '<div class="text-xs text-gray-400">No hot leads yet. Run a scan or check back later.</div>'; return; }
+  c.innerHTML = d.leads.map(l => `
+    <div class="flex justify-between items-center bg-gray-50 p-2.5 rounded-lg cursor-pointer hover:bg-gray-100" onclick="showLead(${l.id})">
+      <div><div class="text-sm font-medium">${esc(l.business_name)}</div><div class="text-xs text-gray-400">${esc(l.city || '')} · ${esc(l.business_type || '').substring(0,30)}</div></div>
+      <span class="text-sm font-bold text-red-600">${l.score}</span>
+    </div>
+  `).join('');
+}
+
+async function loadOverviewPermits() {
+  const d = await api('/api/permits?limit=5');
+  const c = document.getElementById('ov-recent-permits');
+  if (!d.permits?.length) { c.innerHTML = '<div class="text-xs text-gray-400">No permits yet.</div>'; return; }
+  c.innerHTML = d.permits.map(p => `
+    <div class="flex justify-between bg-gray-50 p-2.5 rounded-lg">
+      <div><div class="text-sm">${esc(p.address || '').substring(0,40)}</div><div class="text-xs text-gray-400">${p.type_of_work || ''}</div></div>
+      <div class="text-right text-sm font-medium">$${(p.project_value || 0).toLocaleString()}</div>
+    </div>
+  `).join('');
+}
+
+async function loadOverviewSources() {
+  const d = await api('/api/leads?limit=20000');
+  const counts = {};
+  (d.leads || []).forEach(l => { counts[l.source] = (counts[l.source] || 0) + 1; });
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const icons = { business_licence: '📋 Licence', building_permit: '🏗️ Permit', ised_federal: '🇨🇦 ISED' };
+  document.getElementById('ov-sources').innerHTML = Object.entries(counts).map(([k, v]) => {
+    const pct = total > 0 ? Math.round(v / total * 100) : 0;
+    return `<div><span class="font-medium">${icons[k] || k}:</span> ${v} (${pct}%)</div>`;
+  }).join('');
+}
+
+// ===== Leads =====
+async function loadLeads() {
+  const load = document.getElementById('filter-load').value;
+  const score = document.getElementById('filter-score').value;
+  const source = document.getElementById('filter-source').value;
+  const search = document.getElementById('filter-search').value;
+  let url = '/api/leads?limit=50';
+  if (load) url += `&hvac_load=${load}`;
+  if (score) url += `&score_min=${score}`;
+  if (source) url += `&source=${source}`;
+
+  const data = await api(url);
+  const tbody = document.getElementById('leads-tbody');
+  let total = data.total || 0;
+
+  let filtered = (data.leads || []);
+  if (search) {
+    const q = search.toLowerCase();
+    filtered = filtered.filter(l => (l.business_name || '').toLowerCase().includes(q) || (l.business_type || '').toLowerCase().includes(q));
+  }
+  document.getElementById('lead-count').textContent = `Total: ${total} · Showing: ${filtered.length}`;
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-gray-400">No leads found.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(l => `
+    <tr class="border-t hover:bg-gray-50 lead-card cursor-pointer" onclick="showLead(${l.id})">
+      <td class="px-3 py-2.5"><div class="font-medium text-sm">${esc(l.business_name)}</div><div class="text-xs text-gray-400">${esc(l.trade_name || '')}</div></td>
+      <td class="px-3 py-2.5 text-xs text-gray-600 max-w-[120px] truncate hide-mobile">${esc(l.business_type || '—')}</td>
+      <td class="px-3 py-2.5 text-xs text-gray-600">${esc(l.city || '')}${l.postal_code ? ' ' + l.postal_code : ''}</td>
+      <td class="px-3 py-2.5 text-center">${loadBadge(l.hvac_load)}</td>
+      <td class="px-3 py-2.5 text-center"><span class="font-semibold text-sm ${l.score >= 70 ? 'text-red-600' : l.score >= 40 ? 'text-yellow-600' : 'text-blue-600'}">${l.score || 0}</span></td>
+      <td class="px-3 py-2.5 text-center">${sourceBadge(l.source)}</td>
+      <td class="px-3 py-2.5">${l.outreach_draft ? `<button onclick="event.stopPropagation(); showOutreach(${l.id})" class="text-xs text-blue-600 hover:underline">View Draft</button>` : `<span class="text-xs text-gray-400">—</span>`}</td>
+    </tr>
+  `).join('');
+}
+
+// ===== Permits =====
+async function loadPermits() {
+  const d = await api('/api/permits?limit=100');
+  const tbody = document.getElementById('permits-tbody');
+  if (!d.permits?.length) {
+    tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-gray-400">No permits yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = d.permits.map(p => `
+    <tr class="border-t hover:bg-gray-50">
+      <td class="px-3 py-2.5 text-sm">${esc(p.address || '').substring(0, 45)}</td>
+      <td class="px-3 py-2.5 text-xs text-gray-600">${esc(p.type_of_work || '')}</td>
+      <td class="px-3 py-2.5 text-xs text-gray-600">${esc(p.property_use || '')}</td>
+      <td class="px-3 py-2.5 text-right text-sm font-medium">$${(p.project_value || 0).toLocaleString()}</td>
+      <td class="px-3 py-2.5 text-center">${loadBadge(p.hvac_load)}</td>
+      <td class="px-3 py-2.5 text-center"><span class="font-semibold text-sm ${p.score >= 70 ? 'text-red-600' : p.score >= 40 ? 'text-yellow-600' : 'text-blue-600'}">${p.score || 0}</span></td>
+      <td class="px-3 py-2.5 text-xs text-gray-600">${esc(p.geo_local_area || '')}</td>
+      <td class="px-3 py-2.5 text-xs text-gray-400">${p.issue_date ? p.issue_date.substring(0, 10) : '—'}</td>
+    </tr>
+  `).join('');
+}
+
+// ===== Brief =====
+async function loadBrief() {
+  const data = await api('/api/brief');
+  const s = data.stats || {};
+  let html = `<div class="text-sm text-gray-500 mb-4">📅 Brief for ${data.date || '—'}</div>`;
+  html += `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">`;
+  html += `<div class="bg-blue-50 p-4 rounded-xl border"><div class="text-xl font-bold">${s.totalLeads}</div><div class="text-xs text-gray-500">Total Leads</div></div>`;
+  html += `<div class="bg-red-50 p-4 rounded-xl border"><div class="text-xl font-bold text-red-600">${s.hotLeads}</div><div class="text-xs text-gray-500">🔥 Hot Leads</div></div>`;
+  html += `<div class="bg-orange-50 p-4 rounded-xl border"><div class="text-xl font-bold text-orange-600">${s.highLoadLeads}</div><div class="text-xs text-gray-500">🔥 High Load</div></div>`;
+  html += `<div class="bg-green-50 p-4 rounded-xl border"><div class="text-xl font-bold text-green-600">${s.newThisWeek}</div><div class="text-xs text-gray-500">🆕 New This Week</div></div>`;
+  html += `</div>`;
+
+  if (data.hotLeads?.length) {
+    html += `<h4 class="font-semibold text-sm mb-2">🔥 Top Hot Leads</h4><div class="space-y-1 mb-4">`;
+    data.hotLeads.slice(0, 5).forEach(l => {
+      html += `<div class="flex justify-between bg-white border rounded-lg p-3 cursor-pointer hover:bg-gray-50" onclick="showLead(${l.id})"><span class="font-medium">${esc(l.business_name)}</span><span class="font-bold text-red-600">${l.score}</span></div>`;
+    });
+    html += `</div>`;
+  }
+
+  if (data.recentPermits?.length) {
+    html += `<h4 class="font-semibold text-sm mb-2">🏗️ Recent Permits</h4><div class="space-y-1">`;
+    data.recentPermits.slice(0, 5).forEach(p => {
+      html += `<div class="flex justify-between bg-white border rounded-lg p-3"><span>${esc(p.address || '')} <span class="text-gray-400 text-xs">${p.type_of_work || ''}</span></span><span class="font-medium text-gray-600">$${(p.project_value || 0).toLocaleString()}</span></div>`;
+    });
+    html += `</div>`;
+  }
+
+  document.getElementById('brief-body').innerHTML = html;
+}
+
+// ===== Scans =====
+async function loadScans() {
+  const data = await api('/api/scans');
+  const scans = data.scans || [];
+  let html = '';
+  if (!scans.length) { html = '<div class="text-sm text-gray-400">No scans yet.</div>'; }
+  else {
+    scans.slice(0, 30).forEach(s => {
+      const icon = s.source === 'permits' ? '🏗️' : s.source === 'licences' ? '📋' : s.source === 'ised' ? '🇨🇦' : '📄';
+      const status = s.status === 'done' ? '✅' : '⏳';
+      html += `<div class="flex justify-between items-center bg-white border rounded-lg p-3 text-sm">
+        <span>${icon} ${s.source} ${status}</span>
+        <span class="text-gray-500">${s.items_found || 0} found · ${s.items_new || 0} new</span>
+        <span class="text-gray-400 text-xs">${s.finished_at ? new Date(s.finished_at).toLocaleString() : 'running...'}</span>
+      </div>`;
+    });
+  }
+  document.getElementById('scans-body').innerHTML = html;
+}
+
+// ===== Enrichment =====
+async function loadEnrich() {
+  // Pending
+  const pending = await api('/api/enrich/needs?limit=50');
+  const ptbody = document.getElementById('enrich-pending-tbody');
+  const btn = document.getElementById('btn-enrich');
+  if (!btn) return;
+  btn.textContent = pending.total > 0 ? `📞 Run Enrichment (${pending.total})` : '📞 Run Enrichment';
+  btn.disabled = false;
+  btn.style.display = pending.total > 0 ? '' : 'none';
+  document.getElementById('enrich-pending-count').textContent = `(${pending.total || 0})`;
+
+  if (!pending.leads?.length) {
+    ptbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6 text-center text-gray-400">✅ All leads enriched!</td></tr>';
+  } else {
+    ptbody.innerHTML = pending.leads.map(l => `
+      <tr class="border-t hover:bg-gray-50">
+        <td class="px-3 py-2.5 text-sm font-medium">${esc(l.business_name)}</td>
+        <td class="px-3 py-2.5 text-xs text-gray-600">${esc((l.business_type||'').substring(0,30))}</td>
+        <td class="px-3 py-2.5"><span class="font-semibold text-sm ${l.score >= 70 ? 'text-red-600' : l.score >= 40 ? 'text-yellow-600' : 'text-blue-600'}">${l.score}</span></td>
+        <td class="px-3 py-2.5 text-center"><button onclick="enrichSingle(${l.id})" id="ebtn-${l.id}" class="text-xs bg-yellow-100 text-yellow-700 px-2 py-1 rounded hover:bg-yellow-200">🔍 Find</button></td>
+      </tr>
+    `).join('');
+  }
+
+  // Results
+  const results = await api('/api/enrich/results?limit=50');
+  window._enrichedData = results.leads || [];
+  window._enrichedSort = { field: 'score', dir: 'desc' };
+  renderEnrichedTable();
+  if (!results.leads?.length) {
+    rtbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center text-gray-400">No enrichment results yet.</td></tr>';
+  } else {
+    renderEnrichedTable();
+  }
+}
+
+function renderEnrichedTable() {
+  const leads = window._enrichedData || [];
+  const rtbody = document.getElementById('enrich-results-tbody');
+  document.getElementById('enrich-done-count').textContent = '(' + leads.length + ')';
+  if (!leads.length) {
+    rtbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center text-gray-400">No enrichment results yet.</td></tr>';
+    return;
+  }
+  // Sort
+  const sf = window._enrichedSort || { field: 'score', dir: 'desc' };
+  const sorted = [...leads].sort((a, b) => {
+    let va = a[sf.field];
+    let vb = b[sf.field];
+    // Handle computed fields
+    if (sf.field === 'area') { va = a.geo_local_area || a.city || ''; vb = b.geo_local_area || b.city || ''; }
+    if (sf.field === 'issued') { va = a.issue_date || a.first_seen || ''; vb = b.issue_date || b.first_seen || ''; }
+    if (sf.field === 'value') { va = Number(a.project_value || 0); vb = Number(b.project_value || 0); }
+    if (sf.field === 'source') { va = a.source || ''; vb = b.source || ''; }
+    if (sf.field === 'type_of_work') { va = a.type_of_work || a.property_use || a.business_type || ''; vb = b.type_of_work || b.property_use || b.business_type || ''; }
+    // Contact fields: has-value sorts first
+    if (sf.field === 'phone' || sf.field === 'email' || sf.field === 'website') {
+      const ha = va && va !== '' && va !== '—' && va !== '-' ? 1 : 0;
+      const hb = vb && vb !== '' && vb !== '—' && vb !== '-' ? 1 : 0;
+      if (ha !== hb) return sf.dir === 'asc' ? hb - ha : ha - hb;
+    }
+    if (typeof va === 'string' && typeof vb === 'string') {
+      return sf.dir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+    }
+    return sf.dir === 'asc' ? (va || 0) - (vb || 0) : (vb || 0) - (va || 0);
+  });
+  // Update sort indicators
+  document.querySelectorAll('[id^="srt-"]').forEach(el => {
+    const field = el.id.replace('srt-', '');
+    el.textContent = field === sf.field ? (sf.dir === 'asc' ? '▲' : '▼') : '⬍';
+  });
+  rtbody.innerHTML = sorted.map(l => {
+    const srcIcon = l.source === 'building_permit' ? '🏗️' : l.source === 'ised_federal' ? '🇨🇦' : '📋';
+    const area = l.geo_local_area || l.city || '';
+    const issued = l.issue_date ? l.issue_date.substring(0,10) : l.first_seen ? l.first_seen.substring(0,10) : '';
+    const work = l.type_of_work || l.property_use || l.business_type || '';
+    const val = l.project_value ? '$' + Number(l.project_value).toLocaleString() : '';
+    return '<tr class="border-t hover:bg-gray-50 cursor-pointer" onclick="showLead(' + l.id + ')">' +
+      '<td class="px-3 py-2.5 text-sm font-medium">' + esc(l.business_name) + '</td>' +
+      '<td class="px-3 py-2.5 text-xs">' + srcIcon + ' ' + esc((l.source || '').replace('_',' ')) + '</td>' +
+      '<td class="px-3 py-2.5 text-xs text-gray-600 max-w-[120px] truncate">' + esc(work.substring(0,30)) + '</td>' +
+      '<td class="px-3 py-2.5 text-xs text-gray-600">' + esc(area) + '</td>' +
+      '<td class="px-3 py-2.5 text-xs text-gray-400">' + esc(issued) + '</td>' +
+      '<td class="px-3 py-2.5 text-xs text-right font-medium">' + esc(val) + '</td>' +
+      '<td class="px-3 py-2.5"><span class="font-semibold text-sm ' + (l.score >= 70 ? 'text-red-600' : l.score >= 40 ? 'text-yellow-600' : 'text-blue-600') + '">' + l.score + '</span></td>' +
+      '<td class="px-3 py-2.5 text-xs ' + (l.phone ? 'text-green-700 font-medium' : 'text-gray-400') + '">' + esc(l.phone || '—') + '</td>' +
+      '<td class="px-3 py-2.5 text-xs ' + (l.email ? 'text-green-700 font-medium' : 'text-gray-400') + '">' + esc(l.email || '—') + '</td>' +
+      '<td class="px-3 py-2.5 text-xs max-w-[120px] truncate ' + (l.website ? 'text-blue-600' : 'text-gray-400') + '"><a href="' + esc(l.website) + '" target="_blank" onclick="event.stopPropagation()" class="hover:underline">' + (l.website ? esc(l.website.substring(0,25)) + '...' : '—') + '</a></td>' +
+      '</tr>';
+  }).join('');
+}
+
+function sortEnriched(field) {
+  if (!window._enrichedData) return;
+  const cur = window._enrichedSort || { field: 'score', dir: 'desc' };
+  if (cur.field === field) {
+    cur.dir = cur.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    cur.field = field;
+    cur.dir = 'asc';
+  }
+  window._enrichedSort = cur;
+  renderEnrichedTable();
+}
+
+async function runEnrichment() {
+  const btn = document.getElementById('btn-enrich');
+  btn.textContent = '⏳ Running...';
+  btn.disabled = true;
+  document.getElementById('enrich-status').innerHTML = '<div class="bg-yellow-50 border border-yellow-200 p-3 rounded-lg text-sm text-yellow-800">⏳ Enrichment running in background. Refresh page to see results.</div>';
+  await api('/api/enrich/run', { method: 'POST', body: JSON.stringify({ limit: 10 }), headers: { 'Content-Type': 'application/json' } });
+  await loadEnrich();
+  btn.textContent = '📞 Run Enrichment';
+  btn.disabled = false;
+}
+
+async function enrichSingle(id) {
+  const btn = document.getElementById('ebtn-'+id);
+  if (!btn) return;
+  btn.textContent = '⏳';
+  btn.disabled = true;
+  const data = await api('/api/enrich/lead/'+id, { method: 'POST' });
+  await loadEnrich();
+}
+
+// ===== Actions =====
+async function triggerScan() {
+  const btn = document.getElementById('btn-scan');
+  btn.textContent = '⏳ Scanning...';
+  btn.disabled = true;
+  await api('/api/scan', { method: 'POST' });
+  let i = 0;
+  const wait = setInterval(async () => {
+    i++;
+    btn.textContent = `⏳ ${i * 2}s...`;
+    if (i > 30) { clearInterval(wait); btn.textContent = '🔄 Scan Now'; btn.disabled = false; }
+    const s = await api('/api/stats');
+    document.getElementById('stat-total').textContent = s.totalLeads;
+    document.getElementById('stat-high').textContent = s.highLoadLeads;
+    document.getElementById('stat-hot').textContent = s.hotLeads;
+    if (s.lastScan?.status === 'done' || i > 30) {
+      clearInterval(wait);
+      await loadStats(); await loadLeads();
+      btn.textContent = '🔄 Scan Now'; btn.disabled = false;
+    }
+  }, 2000);
+}
+
+async function generateOutreach() {
+  const btn = document.getElementById('btn-outreach');
+  btn.textContent = '⏳ Generating...';
+  btn.disabled = true;
+  const data = await api('/api/outreach/batch', { method: 'POST' });
+  btn.textContent = `✅ ${data.generated || 0} generated`;
+  await loadLeads();
+  setTimeout(() => { btn.textContent = '✍️ Batch Outreach'; btn.disabled = false; }, 2000);
+}
+
+// ===== Modal =====
+function showModal(title, body, leadId) {
+  document.getElementById('modal-title').textContent = title;
+  document.getElementById('modal-body').textContent = body;
+  _modalLeadId = leadId;
+  _modalDraft = null;
+  document.getElementById('modal-copy-btn').classList.add('hidden');
+  document.getElementById('modal-gen-btn').classList.add('hidden');
+  document.getElementById('detail-modal').classList.remove('hidden');
+  document.getElementById('detail-modal').classList.add('flex');
+}
+
+function closeModal() {
+  document.getElementById('detail-modal').classList.add('hidden');
+  document.getElementById('detail-modal').classList.remove('flex');
+  _modalLeadId = null;
+}
+
+async function showLead(id) {
+  const data = await api(`/api/leads/${id}`);
+  const l = data.lead;
+  if (!l) return;
+  const text = [
+    `🏢 ${l.business_name}`,
+    l.trade_name ? `   aka ${l.trade_name}` : '',
+    `📍 ${[l.address, l.city, l.province, l.postal_code].filter(Boolean).join(', ')}`,
+    `📂 Type: ${l.business_type || '—'}`,
+    `📊 Score: ${l.score || 0} — ${scoreLabel(l.score)}`,
+    `⚡ HVAC Load: ${l.hvac_load}`,
+    `📋 Status: ${l.status || '—'}`,
+    `🔍 Source: ${l.source} (${l.source_id || ''})`,
+    l.outreach_draft ? `\n✍️ Outreach Draft:\n${l.outreach_draft}` : '',
+  ].filter(Boolean).join('\n');
+  showModal(`🏢 ${l.business_name}`, text, l.id);
+  if (l.outreach_draft) {
+    document.getElementById('modal-copy-btn').classList.remove('hidden');
+    document.getElementById('modal-copy-btn').textContent = '📋 Copy Draft';
+  }
+  if (!l.outreach_draft && l.score >= 40) {
+    document.getElementById('modal-gen-btn').classList.remove('hidden');
+    document.getElementById('modal-gen-btn').textContent = '✍️ Generate Outreach';
+  }
+}
+
+async function genModal() {
+  if (!_modalLeadId) return;
+  const data = await api(`/api/leads/${_modalLeadId}/outreach`, { method: 'POST' });
+  if (data.draft) {
+    document.getElementById('modal-body').textContent = document.getElementById('modal-body').textContent + '\n✍️ Outreach Draft:\n' + data.draft;
+    document.getElementById('modal-gen-btn').classList.add('hidden');
+    document.getElementById('modal-copy-btn').classList.remove('hidden');
+  }
+}
+
+async function showOutreach(id) {
+  const data = await api(`/api/leads/${id}`);
+  if (!data.lead?.outreach_draft) return;
+  showModal(`✍️ Outreach: ${data.lead.business_name}`, data.lead.outreach_draft, id);
+  document.getElementById('modal-copy-btn').classList.remove('hidden');
+  document.getElementById('modal-copy-btn').textContent = '📋 Copy';
+}
+
+function copyModal() {
+  const text = document.getElementById('modal-body').textContent;
+  navigator.clipboard.writeText(text).then(() => alert('Copied!'));
+}
+
+// ===== Init =====
+loadStats();
+loadLeads();
+loadPermits();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+services:
+  radar:
+    build: .
+    container_name: growth-radar
+    network_mode: "host"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - PORT=4000
+      - DATA_DIR=/app/data
+    restart: unless-stopped
