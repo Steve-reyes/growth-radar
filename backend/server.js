@@ -15,7 +15,7 @@ const PORT = process.env.PORT || 4000;
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, '..', 'frontend', 'dist')));
+app.use(express.static(path.join(__dirname, 'frontend', 'dist')));
 
 // ===== API =====
 
@@ -88,15 +88,15 @@ app.get('/api/scans', (req, res) => {
 
 app.get('/api/enrich/needs', (req, res) => {
   const { leads } = getLeads({ limit: 100, score_min: 40 });
-  const needs = leads.filter(l => !l.phone && !l.email && !l.website && !l.enrichment_tried);
-  const enriched = leads.filter(l => l.phone || l.email || l.website);
+  const needs = leads.filter(l => !l.phone && !l.email && !l.website && !l.linkedin_profiles && !l.linkedin_company && !l.enrichment_tried);
+  const enriched = leads.filter(l => l.phone || l.email || l.website || l.linkedin_profiles || l.linkedin_company);
   res.json({ total: needs.length, enriched: enriched.length, leads: needs.slice(0, parseInt(req.query.limit || 50)) });
 });
 
 app.get('/api/enrich/results', (req, res) => {
   const { leads } = getLeads({ limit: 200 });
   const permits = getPermits({ limit: 200 }).permits;
-  const enriched = leads.filter(l => l.phone || l.email || l.website).sort((a, b) => b.score - a.score);
+  const enriched = leads.filter(l => l.phone || l.email || l.website || l.linkedin_profiles || l.linkedin_company).sort((a, b) => b.score - a.score);
   
   // Join permit data for building_permit source leads
   const enrichedWithPermits = enriched.map(l => {
@@ -116,10 +116,30 @@ app.get('/api/enrich/results', (req, res) => {
   res.json({ total: enrichedWithPermits.length, leads: enrichedWithPermits.slice(0, parseInt(req.query.limit || 50)) });
 });
 
+let enrichAbortController = null;
+
 app.post('/api/enrich/run', async (req, res) => {
+  if (enrichAbortController) {
+    enrichAbortController.abort();
+  }
+  enrichAbortController = new AbortController();
   res.json({ status: 'started', message: 'Enrichment running in background' });
-  const result = await enrichLeads(parseInt(req.body?.limit || 10));
-  console.log(`[Enrich] Done: ${result.enriched} enriched, ${result.failed} failed`);
+  const result = await enrichLeads(parseInt(req.body?.limit || 10), enrichAbortController.signal);
+  enrichAbortController = null;
+  console.log(`[Enrich] Done: ${result.enriched} enriched, ${result.failed} failed${result.aborted ? ' (aborted)' : ''}`);
+});
+
+app.post('/api/enrich/stop', (req, res) => {
+  if (enrichAbortController) {
+    enrichAbortController.abort();
+    res.json({ status: 'stopping', message: 'Enrichment stop requested' });
+  } else {
+    res.json({ status: 'idle', message: 'No enrichment running' });
+  }
+});
+
+app.get('/api/enrich/running', (req, res) => {
+  res.json({ running: enrichAbortController !== null });
 });
 
 app.post('/api/enrich/lead/:id', async (req, res) => {

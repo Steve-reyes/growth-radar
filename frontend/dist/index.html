@@ -188,6 +188,7 @@ body { font-family: 'Inter', sans-serif; }
           </div>
           <div class="flex gap-2">
             <button onclick="runEnrichment()" id="btn-enrich" class="px-4 py-2 bg-yellow-600 text-white rounded-lg text-sm font-medium hover:bg-yellow-700">📞 Run Enrichment</button>
+            <button onclick="stopEnrichment()" id="btn-stop-enrich" class="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700 hidden">⛔ Stop</button>
           </div>
         </div>
         <div id="enrich-status" class="mb-4"></div>
@@ -229,6 +230,7 @@ body { font-family: 'Inter', sans-serif; }
                   <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('phone')">📞 Phone <span id="srt-phone" class="text-gray-400">⬍</span></th>
                   <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('email')">✉️ Email <span id="srt-email" class="text-gray-400">⬍</span></th>
                   <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('website')">🌐 Web <span id="srt-website" class="text-gray-400">⬍</span></th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase cursor-pointer hover:text-gray-900" onclick="sortEnriched('linkedin')">🔗 LinkedIn <span id="srt-linkedin" class="text-gray-400">⬍</span></th>
                 </tr>
               </thead>
               <tbody id="enrich-results-tbody">
@@ -523,7 +525,7 @@ function renderEnrichedTable() {
   const rtbody = document.getElementById('enrich-results-tbody');
   document.getElementById('enrich-done-count').textContent = '(' + leads.length + ')';
   if (!leads.length) {
-    rtbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center text-gray-400">No enrichment results yet.</td></tr>';
+    rtbody.innerHTML = '<tr><td colspan="11" class="px-4 py-6 text-center text-gray-400">No enrichment results yet.</td></tr>';
     return;
   }
   // Sort
@@ -538,6 +540,11 @@ function renderEnrichedTable() {
     if (sf.field === 'source') { va = a.source || ''; vb = b.source || ''; }
     if (sf.field === 'type_of_work') { va = a.type_of_work || a.property_use || a.business_type || ''; vb = b.type_of_work || b.property_use || b.business_type || ''; }
     // Contact fields: has-value sorts first
+    if (sf.field === 'linkedin') {
+      const ha = (a.linkedin_company || a.linkedin_profiles) ? 1 : 0;
+      const hb = (b.linkedin_company || b.linkedin_profiles) ? 1 : 0;
+      if (ha !== hb) return sf.dir === 'asc' ? hb - ha : ha - hb;
+    }
     if (sf.field === 'phone' || sf.field === 'email' || sf.field === 'website') {
       const ha = va && va !== '' && va !== '—' && va !== '-' ? 1 : 0;
       const hb = vb && vb !== '' && vb !== '—' && vb !== '-' ? 1 : 0;
@@ -570,8 +577,18 @@ function renderEnrichedTable() {
       '<td class="px-3 py-2.5 text-xs ' + (l.phone ? 'text-green-700 font-medium' : 'text-gray-400') + '">' + esc(l.phone || '—') + '</td>' +
       '<td class="px-3 py-2.5 text-xs ' + (l.email ? 'text-green-700 font-medium' : 'text-gray-400') + '">' + esc(l.email || '—') + '</td>' +
       '<td class="px-3 py-2.5 text-xs max-w-[120px] truncate ' + (l.website ? 'text-blue-600' : 'text-gray-400') + '"><a href="' + esc(l.website) + '" target="_blank" onclick="event.stopPropagation()" class="hover:underline">' + (l.website ? esc(l.website.substring(0,25)) + '...' : '—') + '</a></td>' +
+      '<td class="px-3 py-2.5 text-xs ' + ((l.linkedin_company || l.linkedin_profiles) ? 'text-blue-600' : 'text-gray-400') + '">' + esc(renderLinkedin(l)) + '</td>' +
       '</tr>';
   }).join('');
+}
+
+function renderLinkedin(l) {
+  if (l.linkedin_company) return '<a href="' + esc(l.linkedin_company) + '" target="_blank" onclick="event.stopPropagation()" class="hover:underline text-blue-600">🏢 Company</a>';
+  if (l.linkedin_profiles?.length) {
+    const n = l.linkedin_profiles.length;
+    return '<a href="' + esc(l.linkedin_profiles[0].url) + '" target="_blank" onclick="event.stopPropagation()" class="hover:underline text-blue-600">👤 ' + n + ' profile' + (n>1?'s':'') + '</a>';
+  }
+  return '—';
 }
 
 function sortEnriched(field) {
@@ -589,13 +606,31 @@ function sortEnriched(field) {
 
 async function runEnrichment() {
   const btn = document.getElementById('btn-enrich');
+  const stopBtn = document.getElementById('btn-stop-enrich');
   btn.textContent = '⏳ Running...';
   btn.disabled = true;
-  document.getElementById('enrich-status').innerHTML = '<div class="bg-yellow-50 border border-yellow-200 p-3 rounded-lg text-sm text-yellow-800">⏳ Enrichment running in background. Refresh page to see results.</div>';
+  stopBtn.classList.remove('hidden');
+  document.getElementById('enrich-status').innerHTML = '<div class="bg-yellow-50 border border-yellow-200 p-3 rounded-lg text-sm text-yellow-800">⏳ Enrichment running…</div>';
   await api('/api/enrich/run', { method: 'POST', body: JSON.stringify({ limit: 10 }), headers: { 'Content-Type': 'application/json' } });
   await loadEnrich();
   btn.textContent = '📞 Run Enrichment';
   btn.disabled = false;
+  stopBtn.classList.add('hidden');
+}
+
+async function stopEnrichment() {
+  const stopBtn = document.getElementById('btn-stop-enrich');
+  stopBtn.textContent = '⏳ Stopping...';
+  stopBtn.disabled = true;
+  await api('/api/enrich/stop', { method: 'POST' });
+  document.getElementById('enrich-status').innerHTML = '<div class="bg-red-50 border border-red-200 p-3 rounded-lg text-sm text-red-800">⛔ Enrichment stopped.</div>';
+  setTimeout(() => loadEnrich(), 1000);
+  const btn = document.getElementById('btn-enrich');
+  btn.textContent = '📞 Run Enrichment';
+  btn.disabled = false;
+  stopBtn.textContent = '⛔ Stop';
+  stopBtn.disabled = false;
+  stopBtn.classList.add('hidden');
 }
 
 async function enrichSingle(id) {
