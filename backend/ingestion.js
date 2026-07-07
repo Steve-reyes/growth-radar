@@ -101,11 +101,18 @@ export async function scanBuildingPermits(limit = 100) {
 
       // Also create lead from contractor
       const leadName = contractor || applicant;
-      if (leadName) {
+      const permitName = leadName || `${r.permitcategory || workType}`;
+      const projDesc = (r.projectdescription || '').substring(0, 200);
+      // Use short project type as name if it's a new build/housing project with generic contractor
+      const displayName = (workType === 'New Building' || r.permitcategory?.includes('New Build'))
+        ? `${r.permitcategory || 'New Building'} — ${addr.substring(0, 40)}`
+        : permitName;
+      if (displayName) {
         const info = upsertLead({
           source: 'building_permit',
           source_id: r.permitnumber || `${Date.now()}`,
-          business_name: leadName,
+          business_name: displayName,
+          project_description: projDesc,
           address: addr,
           city: r.geolocalarea || 'Vancouver',
           province: 'BC',

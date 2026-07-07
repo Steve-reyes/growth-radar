@@ -234,7 +234,7 @@ body { font-family: 'Inter', sans-serif; }
                 </tr>
               </thead>
               <tbody id="enrich-results-tbody">
-                <tr><td colspan="10" class="px-4 py-8 text-center text-gray-400">Loading...</td></tr>
+                <tr><td colspan="12" class="px-4 py-8 text-center text-gray-400">Loading...</td></tr>
               </tbody>
             </table>
           </div>
@@ -514,7 +514,7 @@ async function loadEnrich() {
   window._enrichedSort = { field: 'score', dir: 'desc' };
   renderEnrichedTable();
   if (!results.leads?.length) {
-    rtbody.innerHTML = '<tr><td colspan="10" class="px-4 py-6 text-center text-gray-400">No enrichment results yet.</td></tr>';
+    rtbody.innerHTML = '<tr><td colspan="12" class="px-4 py-6 text-center text-gray-400">No enrichment results yet.</td></tr>';
   } else {
     renderEnrichedTable();
   }
@@ -570,6 +570,7 @@ function renderEnrichedTable() {
       '<td class="px-3 py-2.5 text-sm font-medium">' + esc(l.business_name) + '</td>' +
       '<td class="px-3 py-2.5 text-xs">' + srcIcon + ' ' + esc((l.source || '').replace('_',' ')) + '</td>' +
       '<td class="px-3 py-2.5 text-xs text-gray-600 max-w-[120px] truncate">' + esc(work.substring(0,30)) + '</td>' +
+      '<td class="px-3 py-2.5 text-xs text-gray-500 max-w-[140px] truncate" title="' + esc((l.project_description||'')) + '">' + esc(renderInfo(l)) + '</td>' +
       '<td class="px-3 py-2.5 text-xs text-gray-600">' + esc(area) + '</td>' +
       '<td class="px-3 py-2.5 text-xs text-gray-400">' + esc(issued) + '</td>' +
       '<td class="px-3 py-2.5 text-xs text-right font-medium">' + esc(val) + '</td>' +
@@ -588,6 +589,16 @@ function renderLinkedin(l) {
     const n = l.linkedin_profiles.length;
     return '<a href="' + esc(l.linkedin_profiles[0].url) + '" target="_blank" onclick="event.stopPropagation()" class="hover:underline text-blue-600">👤 ' + n + ' profile' + (n>1?'s':'') + '</a>';
   }
+  return '—';
+}
+
+function renderInfo(l) {
+  if (l.project_description) {
+    const s = l.project_description.replace(/^\S+ - \S+ - /, '').substring(0, 60);
+    return s + (l.project_description.length > 60 ? '...' : '');
+  }
+  if (l.address) return l.address.substring(0, 30) + (l.address.length > 30 ? '...' : '');
+  if (l.business_type) return l.business_type.substring(0, 30);
   return '—';
 }
 
