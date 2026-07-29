@@ -47,6 +47,10 @@ body { font-family: 'Inter', sans-serif; }
       <div class="nav-item flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer" data-page="scans" onclick="switchPage('scans')">
         <span>🔍</span><span>Scan History</span>
       </div>
+      <div class="nav-item flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer" data-page="imported" onclick="switchPage('imported')">
+        <span>📥</span><span>Leads - Imported</span>
+        <span id="nav-import-count" class="ml-auto text-xs bg-blue-600 px-1.5 py-0.5 rounded-full hidden"></span>
+      </div>
     </nav>
     <div class="p-3 border-t border-gray-700 text-xs text-gray-500">
       <div id="last-updated-side">—</div>
@@ -245,6 +249,45 @@ body { font-family: 'Inter', sans-serif; }
       <div id="page-scans" class="page">
         <div id="scans-body" class="space-y-2"></div>
       </div>
+
+      <!-- ===== PAGE: Leads - Imported ===== -->
+      <div id="page-imported" class="page">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <select id="import-select" onchange="switchImport()" class="border rounded-lg px-3 py-2 text-sm bg-white min-w-[200px]">
+              <option value="">— Select an import —</option>
+            </select>
+          </div>
+          <button onclick="runImport()" id="btn-import" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">📥 Import from LeadScraper</button>
+        </div>
+        <div id="import-status" class="mb-4 hidden"></div>
+        <div id="import-table-container" class="bg-white rounded-xl shadow-sm border overflow-hidden hidden">
+          <div class="px-4 py-3 border-b bg-gray-50 flex items-center justify-between">
+            <div>
+              <span id="import-title" class="font-semibold text-sm"></span>
+              <span id="import-meta" class="text-xs text-gray-400 ml-2"></span>
+            </div>
+            <span id="import-row-count" class="text-xs text-gray-500"></span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-gray-50 border-b">
+                <tr>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Business</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">City</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Phone</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Email</th>
+                  <th class="text-left px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Website</th>
+                  <th class="text-center px-3 py-2.5 font-medium text-gray-600 text-xs uppercase">Rating</th>
+                </tr>
+              </thead>
+              <tbody id="import-leads-tbody">
+                <tr><td colspan="6" class="px-4 py-8 text-center text-gray-400">Select an import to view leads.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -300,13 +343,14 @@ function switchPage(page) {
   document.getElementById(`page-${page}`).classList.add('active');
   document.querySelector(`.nav-item[data-page="${page}"]`).classList.add('active');
 
-  const titles = { overview: '📊 Overview', leads: '🏢 Leads', permits: '🏗️ Permits', brief: '📋 Daily Brief', enrich: '📞 Enrichment', scans: '🔍 Scan History' };
+  const titles = { overview: '📊 Overview', leads: '🏢 Leads', permits: '🏗️ Permits', brief: '📋 Daily Brief', enrich: '📞 Enrichment', scans: '🔍 Scan History', imported: '📥 Leads - Imported' };
   document.getElementById('page-title').textContent = titles[page] || page;
 
   if (page === 'brief') loadBrief();
   if (page === 'scans') loadScans();
   if (page === 'permits') loadPermits();
   if (page === 'enrich') loadEnrich();
+  if (page === 'imported') loadImports();
 }
 
 // ===== Overview =====
@@ -684,6 +728,83 @@ async function generateOutreach() {
   btn.textContent = `✅ ${data.generated || 0} generated`;
   await loadLeads();
   setTimeout(() => { btn.textContent = '✍️ Batch Outreach'; btn.disabled = false; }, 2000);
+}
+
+// ===== Leads - Imported =====
+async function loadImports() {
+  const data = await api('/api/imports');
+  const imports = data.imports || [];
+  const sel = document.getElementById('import-select');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">— Select an import —</option>' +
+    imports.map(i => `<option value="${i.id}">${esc(i.list_name || 'untitled')} (${i.count} leads · ${new Date(i.imported_at).toLocaleDateString()})</option>`).join('');
+  if (cur && imports.some(i => i.id === cur)) sel.value = cur;
+  const badge = document.getElementById('nav-import-count');
+  if (imports.length > 0) { badge.textContent = imports.length; badge.classList.remove('hidden'); }
+  else { badge.classList.add('hidden'); }
+  if (sel.value) switchImport();
+}
+
+async function switchImport() {
+  const id = document.getElementById('import-select').value;
+  const container = document.getElementById('import-table-container');
+  const tbody = document.getElementById('import-leads-tbody');
+  if (!id) {
+    container.classList.add('hidden');
+    tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-gray-400">Select an import to view leads.</td></tr>';
+    return;
+  }
+  const data = await api('/api/imports/' + id);
+  if (!data.batch) {
+    container.classList.add('hidden');
+    return;
+  }
+  const b = data.batch;
+  document.getElementById('import-title').textContent = `📥 ${esc(b.list_name)}`;
+  document.getElementById('import-meta').textContent = `${new Date(b.imported_at).toLocaleString()} · from LeadScraper`;
+  document.getElementById('import-row-count').textContent = `${b.leads.length} leads`;
+  container.classList.remove('hidden');
+
+  if (!b.leads.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-gray-400">No leads in this import.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = b.leads.map(l => {
+    const name = l.businessName || l.business_name || '';
+    const city = l.city || '';
+    const phone = l.phone || l.enrichedPhone || l.enriched_phone || '';
+    const email = l.email || l.enrichedEmail || l.enriched_email || '';
+    const website = l.website || '';
+    const rating = l.rating || l.ratingScore || '';
+    return `<tr class="border-t hover:bg-gray-50">
+      <td class="px-3 py-2.5"><div class="font-medium text-sm">${esc(name)}</div></td>
+      <td class="px-3 py-2.5 text-xs text-gray-600">${esc(city)}</td>
+      <td class="px-3 py-2.5 text-xs ${phone ? 'text-green-700 font-medium' : 'text-gray-400'}">${esc(phone) || '—'}</td>
+      <td class="px-3 py-2.5 text-xs max-w-[200px] truncate ${email ? 'text-green-700 font-medium' : 'text-gray-400'}">${esc(email) || '—'}</td>
+      <td class="px-3 py-2.5 text-xs max-w-[180px] truncate ${website ? 'text-blue-600' : 'text-gray-400'}">${website ? '<a href="' + esc(website) + '" target="_blank" class="hover:underline">' + esc(website.substring(0, 30)) + '</a>' : '—'}</td>
+      <td class="px-3 py-2.5 text-center text-xs text-gray-600">${rating ? '⭐ ' + rating : '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function runImport() {
+  const btn = document.getElementById('btn-import');
+  const status = document.getElementById('import-status');
+  btn.textContent = '⏳ Importing...';
+  btn.disabled = true;
+  status.classList.remove('hidden');
+  status.innerHTML = '<div class="bg-blue-50 border border-blue-200 p-3 rounded-lg text-sm text-blue-800">📥 Fetching groups from LeadScraper…</div>';
+  try {
+    const res = await api('/api/import/run', { method: 'POST' });
+    if (res.error) throw new Error(res.error);
+    status.innerHTML = `<div class="bg-green-50 border border-green-200 p-3 rounded-lg text-sm text-green-800">✅ Imported ${res.imported} groups (${res.totalLeads} leads total) from LeadScraper.</div>`;
+    await loadImports();
+  } catch (e) {
+    status.innerHTML = `<div class="bg-red-50 border border-red-200 p-3 rounded-lg text-sm text-red-800">❌ Import failed: ${esc(e.message)}</div>`;
+  }
+  btn.textContent = '📥 Import from LeadScraper';
+  btn.disabled = false;
 }
 
 // ===== Modal =====

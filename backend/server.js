@@ -177,6 +177,45 @@ app.post('/api/classify', (req, res) => {
   res.json({ hvac_load, hvac_reason, score, label: formatScore(score) });
 });
 
+// ===== Imported Leads (LeadScraper) =====
+
+import { addImport, getImports, getImport } from './imported-leads-db.js';
+
+// List all import batches (without lead data for speed)
+app.get('/api/imports', (req, res) => {
+  const list = getImports();
+  res.json({ imports: list });
+});
+
+// Get one import batch with its leads
+app.get('/api/imports/:id', (req, res) => {
+  const batch = getImport(req.params.id);
+  if (!batch) return res.status(404).json({ error: 'Import not found' });
+  res.json({ batch });
+});
+
+// Import from lead-scraper
+app.post('/api/import/run', async (req, res) => {
+  try {
+    const sourceUrl = req.body?.sourceUrl || 'http://localhost:4002/api/enriched-groups';
+    const resp = await fetch(sourceUrl);
+    if (!resp.ok) throw new Error(`Fetch failed: ${resp.status}`);
+    const data = await resp.json();
+    const groups = data.groups || [];
+    if (!groups.length) return res.json({ imported: 0, message: 'No groups found' });
+
+    const results = [];
+    for (const group of groups) {
+      const batch = addImport(sourceUrl, group.listName, group.leads);
+      results.push({ id: batch.id, listName: group.listName, count: group.leads.length });
+    }
+
+    res.json({ imported: results.length, totalLeads: results.reduce((s, r) => s + r.count, 0), results });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ===== START =====
 
 app.listen(PORT, () => {
